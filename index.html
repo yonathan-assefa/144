@@ -232,6 +232,9 @@ footer{padding:70px 24px 20px;text-align:center}
    poster = cover image */
 const $=s=>document.querySelector(s),all=s=>document.querySelectorAll(s);
 const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let n=0;
+$('#title').innerHTML=['I edit','attention.'].map(line=>'<div aria-hidden="true">'+[...line].map(c=>c==' '?' ':`<span class="l" style="--a:${n%2?3:-3}deg;animation-delay:${n++*.07}s,${n*.03}s">${c}</span>`).join('')+'</div>').join('');
+$('#title').style.fontSize='clamp(40px,7.4vw,96px)';
 /* Upload videos as videos/16x9/16x9-01.mp4 or videos/4x3/4x3-01.mp4 and they appear here.
    Optional names, e.g. TITLES={'16x9-01':'Product ad'} */
 const TITLES={},SLOTS=20;
