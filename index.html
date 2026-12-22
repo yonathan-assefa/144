@@ -119,11 +119,19 @@ footer{padding:70px 24px 20px;text-align:center}
 #ba i:after{content:"⇆";position:absolute;top:50%;left:50%;translate:-50% -50%;background:var(--hi);color:var(--ink);font:800 22px var(--d);font-style:normal;padding:6px 10px;border-radius:30px}
 #cut{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:ew-resize}
 .about{display:flex;flex-wrap:wrap;gap:36px;align-items:center;margin-top:24px}.about .paper{flex:1 1 340px}.about .paper p+p{margin-top:12px}
-#intro{flex:1 1 320px;min-width:0;max-height:70vh;background:#000;border:3px solid var(--ink)}#intro[hidden]{display:none}
+.about-v{flex:1 1 320px;min-width:0;max-height:70vh;aspect-ratio:16/9;background:#000;border:3px solid var(--ink)}.about-v[hidden]{display:none}
 #face{width:96px;height:96px;image-rendering:pixelated;float:right;margin:0 0 10px 14px;background:#3d2260;border:3px solid var(--ink)}
 .stats{display:flex;flex-wrap:wrap;gap:20px 60px;margin-top:40px}.stats strong{display:block;font-size:clamp(46px,7vw,80px);line-height:1;color:var(--hi)}
 .pop{position:fixed;z-index:-1;max-width:220px;padding:8px 14px;border-radius:16px 16px 16px 3px;background:#fff;color:var(--ink);opacity:0;animation:popc 5s forwards;pointer-events:none}
 @keyframes popc{12%{opacity:.6;scale:1.08}20%,80%{opacity:.5;scale:1}}
+.media{position:relative}
+.pl-big{position:absolute;inset:0;display:grid;place-items:center;width:100%;background:none;border:0;color:#fff;font-size:56px;cursor:pointer;text-shadow:0 2px 14px #000;transition:opacity .2s}.pl-big.hide{opacity:0;pointer-events:none}
+.pl-bar{position:absolute;left:0;right:0;bottom:0;display:flex;gap:10px;align-items:center;padding:18px 10px 8px;background:linear-gradient(transparent,#000d);color:#fff;font:700 12px var(--d);opacity:0;transition:opacity .2s}
+.media:hover .pl-bar,.media:focus-within .pl-bar,.media.paused .pl-bar,.media.show .pl-bar{opacity:1}
+.pl-bar button{background:none;border:0;color:#fff;font-size:16px;cursor:pointer;padding:2px 4px}
+.pl-seek{flex:1;height:8px;background:#ffffff33;position:relative;cursor:pointer;border-radius:4px;touch-action:none}.pl-seek b{position:absolute;left:0;top:0;bottom:0;border-radius:4px;width:0}
+.pl-buf{background:#ffffff66}.pl-cur{background:linear-gradient(90deg,var(--pink),#8a4dff)}
+.media:focus-visible{outline:3px solid var(--hi);outline-offset:4px}
 </style>
 </head>
 <body>
@@ -170,7 +178,7 @@ footer{padding:70px 24px 20px;text-align:center}
 <p>I’ve been editing for 7 years. Somewhere between the late nights, the stacked deadlines and the client calls, the thing I did for fun became the thing I do for a living.</p>
 <p>I didn’t see that coming. I followed what I loved and kept getting better at it.</p>
 <p>What you get from me is an edit that feels good to watch, delivered when I said it would be. I still love this work, and I’m not slowing down.</p></div>
-<video id="intro" controls playsinline preload="metadata" hidden aria-label="Video introduction"></video>
+<div class="media about-v" hidden><video id="intro" playsinline preload="metadata" aria-label="Video introduction"></video></div>
 </div>
 <div class="stats"><p><strong data-n="7">7</strong>years editing</p><p><strong data-n="500" data-s="K+">500K+</strong>TikTok views</p><p><strong data-n="100" data-s="K+">100K+</strong>TikTok likes</p></div>
 </section>
@@ -244,12 +252,37 @@ document.addEventListener('play',e=>pauseAll(e.target),true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseAll()});
 addEventListener('blur',()=>pauseAll());
 const eye=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting&&!v.src)v.src=v.dataset.src;if(e.intersectionRatio<.5&&!document.fullscreenElement)v.pause()}),{threshold:[0,.5]});
+/* Full download: once a video is played it keeps loading to the end, even when paused or scrolled away */
+function warm(v){if(v._warm)return;v._warm=1;const u=(v.currentSrc||v.src).split('#')[0];
+v.addEventListener('pause',()=>{if(v._blob&&!v._swapped)swap(v)});
+fetch(u).then(async r=>{const tot=+r.headers.get('content-length')||0,rd=r.body.getReader(),ch=[];let got=0;
+for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;v._frac=tot?got/tot:0;v.dispatchEvent(new Event('warmprogress'))}
+v._blob=URL.createObjectURL(new Blob(ch,{type:r.headers.get('content-type')||'video/mp4'}));v._frac=1;v.dispatchEvent(new Event('warmprogress'));if(v.paused)swap(v)}).catch(()=>{v._warm=0})}
+function swap(v){const t=v.currentTime;v._swapped=1;v.src=v._blob;v.addEventListener('loadedmetadata',()=>{v.currentTime=t},{once:true})}
+/* player with its own controls */
+function makePlayer(v){const box=v.parentElement,f=n=>Math.floor(n/60)+':'+String(Math.floor(n%60)).padStart(2,'0');
+box.classList.add('paused');box.tabIndex=0;v.removeAttribute('controls');
+box.insertAdjacentHTML('beforeend','<button class="pl-big" aria-label="Play">▶</button><div class="pl-bar"><button class="pp" aria-label="Play or pause">▶</button><div class="pl-seek"><b class="pl-buf"></b><b class="pl-cur"></b></div><span class="pl-t">0:00</span><button class="mu" aria-label="Mute">🔊</button><button class="fs" aria-label="Fullscreen">⛶</button></div>');
+const q=s=>box.querySelector(s),seek=q('.pl-seek');
+const toggle=()=>v.paused?v.play():v.pause();
+const paint=()=>{const d=v.duration||0,b=v.buffered.length?v.buffered.end(v.buffered.length-1)/(d||1):0;
+q('.pl-cur').style.width=d?v.currentTime/d*100+'%':'0';q('.pl-buf').style.width=Math.max(b,v._frac||0)*100+'%';q('.pl-t').textContent=f(v.currentTime)+' / '+f(d)};
+['timeupdate','progress','loadedmetadata','warmprogress'].forEach(e=>v.addEventListener(e,paint));
+v.addEventListener('play',()=>{box.classList.remove('paused');q('.pp').textContent='❚❚';q('.pl-big').classList.add('hide');warm(v)});
+v.addEventListener('pause',()=>{box.classList.add('paused');q('.pp').textContent='▶';q('.pl-big').classList.remove('hide')});
+q('.pl-big').onclick=q('.pp').onclick=toggle;
+v.onclick=()=>{toggle();box.classList.add('show');setTimeout(()=>box.classList.remove('show'),2500)};
+const go=e=>{const r=seek.getBoundingClientRect();v.currentTime=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(v.duration||0)};
+let drag=false;seek.onpointerdown=e=>{drag=true;seek.setPointerCapture(e.pointerId);go(e)};seek.onpointermove=e=>{if(drag)go(e)};seek.onpointerup=()=>drag=false;
+q('.mu').onclick=()=>{v.muted=!v.muted;q('.mu').textContent=v.muted?'🔇':'🔊'};
+q('.fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():(box.requestFullscreen?box.requestFullscreen():v.webkitEnterFullscreen&&v.webkitEnterFullscreen());
+box.onkeydown=e=>{if(e.target!==box)return;const k=e.key;if(k==' '||k=='k'){e.preventDefault();toggle()}else if(k=='ArrowRight')v.currentTime+=5;else if(k=='ArrowLeft')v.currentTime-=5;else if(k=='m')q('.mu').click();else if(k=='f')q('.fs').click()}}
 (async()=>{const list=[];for(let i=1;i<=SLOTS;i++)for(const r of ['16x9','4x3']){const id=r+'-'+String(i).padStart(2,'0');list.push({id,r,u:`videos/${r}/${id}.mp4`})}
 const ok=await Promise.all(list.map(w=>exists(w.u))),found=list.filter((w,i)=>ok[i]);
 if(!found.length){$('#reel').innerHTML='<p class="note">new edits are being uploaded…</p>';return}
 $('#reel').innerHTML=found.map((w,i)=>{const [a,b]=w.r.split('x'),t=TITLES[w.id]||'Edit '+String(i+1).padStart(2,'0');
-return `<article class="card" data-r="${a}:${b}" style="--r:${a/b};--a:${i%2?1.5:-1.5}deg;--hue:${250+i*29}"><span class="tape"></span><div class="media"><video data-src="${w.u}#t=0.5" controls playsinline preload="metadata" aria-label="${t}"></video></div><h3>${t}</h3><small>${a}:${b}</small></article>`}).join('');
-all('#reel video').forEach(v=>eye.observe(v));all('.card').forEach(c=>io.observe(c))})();
+return `<article class="card" data-r="${a}:${b}" style="--r:${a/b};--a:${i%2?1.5:-1.5}deg;--hue:${250+i*29}"><span class="tape"></span><div class="media"><video data-src="${w.u}#t=0.5" playsinline preload="metadata" aria-label="${t}"></video></div><h3>${t}</h3><small>${a}:${b}</small></article>`}).join('');
+all('#reel video').forEach(v=>{makePlayer(v);eye.observe(v)});all('.card').forEach(c=>io.observe(c))})();
 all('[data-f]').forEach(btn=>btn.onclick=()=>{
 all('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x==btn));
 all('.card').forEach(c=>{c.hidden=btn.dataset.f&&c.dataset.r!=btn.dataset.f;c.classList.remove('in');void c.offsetWidth;c.classList.add('in');if(c.hidden)c.querySelector('video')?.pause()})});
@@ -475,18 +508,18 @@ if(CF_TOKEN){const a=document.createElement('script');a.defer=true;a.src='https:
 if(await exists(A)&&await exists(B)){a.src=A+'#t=0.1';b.src=B+'#t=0.1';$('#compare').hidden=false;
 a.onloadedmetadata=()=>{const r=a.videoWidth/a.videoHeight;$('#ba').style.aspectRatio=r;$('#ba').style.maxWidth=`min(100%,${70*r}vh)`};
 $('#cut').oninput=e=>$('#ba').style.setProperty('--p',e.target.value+'%');
-$('#bplay').onclick=()=>{if(a.paused){b.currentTime=a.currentTime;a.play();b.play()}else{a.pause();b.pause()}};
+$('#bplay').onclick=()=>{warm(a);warm(b);if(a.paused){b.currentTime=a.currentTime;a.play();b.play()}else{a.pause();b.pause()}};
 a.ontimeupdate=()=>{if(Math.abs(a.currentTime-b.currentTime)>.15)b.currentTime=a.currentTime};
 a.onplay=()=>$('#bplay').textContent='Pause';a.onpause=()=>{b.pause();$('#bplay').textContent='Play both'};
 new IntersectionObserver(es=>{if(!es[0].isIntersecting)a.pause()},{threshold:.3}).observe($('#ba'))}
 /* your intro video: videos/about/about.mp4 */
-const v=$('#intro'),I='videos/about/about.mp4';if(await exists(I)){v.src=I+'#t=0.5';v.hidden=false;new IntersectionObserver(es=>{if(!es[0].isIntersecting)v.pause()},{threshold:.4}).observe(v);}})();
+const v=$('#intro'),I='videos/about/about.mp4';if(await exists(I)){v.src=I+'#t=0.5';v.parentElement.hidden=false;makePlayer(v);v.onloadedmetadata=()=>v.parentElement.style.aspectRatio=v.videoWidth/v.videoHeight;new IntersectionObserver(es=>{if(!es[0].isIntersecting)v.pause()},{threshold:.4}).observe(v);}})();
 /* pixel portrait, cut from your character */
 (()=>{const keep=mask;mask=false;draw('idle',false,0);$('#face').getContext('2d').drawImage(cv,8,0,16,16,0,0,16,16);mask=keep})();
 /* numbers count up when they scroll into view */
 all('[data-n]').forEach(function(el){new IntersectionObserver((es,o)=>{if(!es[0].isIntersecting||calm)return;o.disconnect();const n=+el.dataset.n;let t0;const step=t=>{t0??=t;const k=Math.min(1,(t-t0)/1200);el.textContent=Math.round(n*k)+(el.dataset.s||'');if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}).observe(el)});
-/* Real comments from your TikToks go here, e.g. ['first comment','second comment'] */
-const COMMENTS=[];
+/* Real comments from your TikToks. Add or remove lines freely. */
+const COMMENTS=["Naa this vid deserves more credit am a start by reposting it, fantastic work damn", "damn the editing is so lit 🔥", "W edit fr 🔥", "Fire is hot, peak is cold, but your edit is pure gold.", "Sooo underrated on ma mama 🔥🔥", "daim 🔥 that is an edit that's on fire", "tuff as hell bro 😌✌🏾", "Damnnn this is amazing G 😢 you almost made a grown man cry", "probably the only 5 star edit in Ethiopian", "HOLY SOUND CHOISE 😭", "deserve everything", "you've earned it 🔥🙌🏿", "damnnn 🔥🔥🔥🔥🙌🙌", "ጌታ ና 😭🔥", "bruhh that edit fire fr 🔥", "noice 🔥", "we want more 🙏🙏🙏👏👏", "the edit 😳", "tobe honest those edit deserv more like i sware to GOD 🥰🥰🥰", "this deserves more like 🔥", "Bro, the quality and transition are next level 🔥👏", "My mimd can't process this", "the best editor ever yemr man berchi 🔥", "ስጠብቃቹ ነበር"].sort(()=>Math.random()-.5);
 if(COMMENTS.length&&!calm){let k=0;setInterval(()=>{if(document.hidden)return;const c=document.createElement('p');c.className='pop';c.textContent=COMMENTS[k++%COMMENTS.length];c.style.cssText=`left:${3+Math.random()*75}%;top:${12+Math.random()*70}%`;document.body.append(c);setTimeout(()=>c.remove(),5000)},1800)}
 </script>
 </body>
