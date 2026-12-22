@@ -132,6 +132,13 @@ footer{padding:70px 24px 20px;text-align:center}
 .pl-seek{flex:1;height:8px;background:#ffffff33;position:relative;cursor:pointer;border-radius:4px;touch-action:none}.pl-seek b{position:absolute;left:0;top:0;bottom:0;border-radius:4px;width:0}
 .pl-buf{background:#ffffff66}.pl-cur{background:linear-gradient(90deg,var(--pink),#8a4dff)}
 .media:focus-visible{outline:3px solid var(--hi);outline-offset:4px}
+.stage{position:relative;height:440px;overflow:hidden;margin-top:14px;pointer-events:none;-webkit-mask:linear-gradient(transparent,#000 12%,#000 100%);mask:linear-gradient(transparent,#000 12%,#000 100%)}
+.stage>*{position:absolute;bottom:0;will-change:transform}
+.stage .c{max-width:min(270px,70%);padding:9px 15px;border-radius:18px 18px 18px 4px;background:#fff;color:var(--ink);font:600 15px/1.3 var(--d);box-shadow:4px 4px 0 var(--pink)}
+.stage .h{color:var(--pink);font-size:34px;filter:drop-shadow(0 0 8px #ff5da8)}
+.stage .s{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--hi);color:var(--ink);font:800 20px var(--d)}
+.stage .e{font-size:34px}
+.react{display:flex;gap:14px;flex-wrap:wrap;margin-top:18px}.react .btn{font-size:17px}.react b{font-weight:800}
 </style>
 </head>
 <body>
@@ -228,6 +235,12 @@ footer{padding:70px 24px 20px;text-align:center}
 <div id="board" class="paper" hidden><h3>Top runners</h3><ol id="top"></ol></div>
 </section>
 
+<section id="live" class="w">
+<h2>Loved by the people watching</h2><p class="note">real comments from my TikToks</p>
+<div class="stage" id="stage" aria-hidden="true"></div>
+<div class="react"><button class="btn" id="likeBtn">♥ <b>100K+</b> likes</button><button class="btn" tabindex="-1">💬 <b>3K+</b> comments</button><button class="btn" id="shareBtn">↗ Share</button></div>
+</section>
+
 <footer>© 2026 Yonathan, 144. Video editing.</footer>
 <div id="say"></div>
 <canvas id="guy" width="32" height="40" role="button" tabindex="0" aria-label="Pixel editor character. Press to switch the mask."></canvas>
@@ -251,7 +264,7 @@ const pauseAll=but=>all('video').forEach(v=>{if(v!==but&&!(but&&but.closest('#ba
 document.addEventListener('play',e=>pauseAll(e.target),true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseAll()});
 addEventListener('blur',()=>pauseAll());
-const eye=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting&&!v.src)v.src=v.dataset.src;if(e.intersectionRatio<.5&&!document.fullscreenElement)v.pause()}),{threshold:[0,.5]});
+const eye=new IntersectionObserver(es=>es.forEach(e=>{const v=e.target;if(e.isIntersecting&&!v.src&&!v.poster)v.src=v.dataset.src;if(e.intersectionRatio<.5&&!document.fullscreenElement)v.pause()}),{threshold:[0,.5]});
 /* Full download: once a video is played it keeps loading to the end, even when paused or scrolled away */
 function warm(v){if(v._warm)return;v._warm=1;const u=(v.currentSrc||v.src).split('#')[0];
 v.addEventListener('pause',()=>{if(v._blob&&!v._swapped)swap(v)});
@@ -264,12 +277,12 @@ function makePlayer(v){const box=v.parentElement,f=n=>Math.floor(n/60)+':'+Strin
 box.classList.add('paused');box.tabIndex=0;v.removeAttribute('controls');
 box.insertAdjacentHTML('beforeend','<button class="pl-big" aria-label="Play">▶</button><div class="pl-bar"><button class="pp" aria-label="Play or pause">▶</button><div class="pl-seek"><b class="pl-buf"></b><b class="pl-cur"></b></div><span class="pl-t">0:00</span><button class="mu" aria-label="Mute">🔊</button><button class="fs" aria-label="Fullscreen">⛶</button></div>');
 const q=s=>box.querySelector(s),seek=q('.pl-seek');
-const toggle=()=>v.paused?v.play():v.pause();
+const toggle=()=>{if(!v.src&&v.dataset.src)v.src=v.dataset.src.split('#')[0];return v.paused?v.play():v.pause()};
 const paint=()=>{const d=v.duration||0,b=v.buffered.length?v.buffered.end(v.buffered.length-1)/(d||1):0;
 q('.pl-cur').style.width=d?v.currentTime/d*100+'%':'0';q('.pl-buf').style.width=Math.max(b,v._frac||0)*100+'%';q('.pl-t').textContent=f(v.currentTime)+' / '+f(d)};
 ['timeupdate','progress','loadedmetadata','warmprogress'].forEach(e=>v.addEventListener(e,paint));
-v.addEventListener('play',()=>{box.classList.remove('paused');q('.pp').textContent='❚❚';q('.pl-big').classList.add('hide');warm(v)});
-v.addEventListener('pause',()=>{box.classList.add('paused');q('.pp').textContent='▶';q('.pl-big').classList.remove('hide')});
+v.addEventListener('play',()=>{box.classList.remove('paused');q('.pp').textContent='❚❚';q('.pl-big').classList.add('hide')});
+v.addEventListener('pause',()=>{const d=v.duration||0;if(d&&!(v.buffered.length&&v.buffered.end(v.buffered.length-1)>=d-.5))warm(v);box.classList.add('paused');q('.pp').textContent='▶';q('.pl-big').classList.remove('hide')});
 q('.pl-big').onclick=q('.pp').onclick=toggle;
 v.onclick=()=>{toggle();box.classList.add('show');setTimeout(()=>box.classList.remove('show'),2500)};
 const go=e=>{const r=seek.getBoundingClientRect();v.currentTime=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(v.duration||0)};
@@ -278,10 +291,10 @@ q('.mu').onclick=()=>{v.muted=!v.muted;q('.mu').textContent=v.muted?'🔇':'🔊
 q('.fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():(box.requestFullscreen?box.requestFullscreen():v.webkitEnterFullscreen&&v.webkitEnterFullscreen());
 box.onkeydown=e=>{if(e.target!==box)return;const k=e.key;if(k==' '||k=='k'){e.preventDefault();toggle()}else if(k=='ArrowRight')v.currentTime+=5;else if(k=='ArrowLeft')v.currentTime-=5;else if(k=='m')q('.mu').click();else if(k=='f')q('.fs').click()}}
 (async()=>{const list=[];for(let i=1;i<=SLOTS;i++)for(const r of ['16x9','4x3']){const id=r+'-'+String(i).padStart(2,'0');list.push({id,r,u:`videos/${r}/${id}.mp4`})}
-const ok=await Promise.all(list.map(w=>exists(w.u))),found=list.filter((w,i)=>ok[i]);
+const ok=await Promise.all(list.map(w=>exists(w.u))),found=list.filter((w,i)=>ok[i]),tn=await Promise.all(found.map(w=>exists(`thumbnails/${w.r}/${w.id}.jpg`)));
 if(!found.length){$('#reel').innerHTML='<p class="note">new edits are being uploaded…</p>';return}
 $('#reel').innerHTML=found.map((w,i)=>{const [a,b]=w.r.split('x'),t=TITLES[w.id]||'Edit '+String(i+1).padStart(2,'0');
-return `<article class="card" data-r="${a}:${b}" style="--r:${a/b};--a:${i%2?1.5:-1.5}deg;--hue:${250+i*29}"><span class="tape"></span><div class="media"><video data-src="${w.u}#t=0.5" playsinline preload="metadata" aria-label="${t}"></video></div><h3>${t}</h3><small>${a}:${b}</small></article>`}).join('');
+return `<article class="card" data-r="${a}:${b}" style="--r:${a/b};--a:${i%2?1.5:-1.5}deg;--hue:${250+i*29}"><span class="tape"></span><div class="media"><video data-src="${w.u}#t=0.5" ${tn[i]?`poster="thumbnails/${w.r}/${w.id}.jpg" preload="none"`:'preload="metadata"'} playsinline aria-label="${t}"></video></div><h3>${t}</h3><small>${a}:${b}</small></article>`}).join('');
 all('#reel video').forEach(v=>{makePlayer(v);eye.observe(v)});all('.card').forEach(c=>io.observe(c))})();
 all('[data-f]').forEach(btn=>btn.onclick=()=>{
 all('[data-f]').forEach(x=>x.setAttribute('aria-pressed',x==btn));
@@ -364,7 +377,7 @@ cv.onpointerdown=e=>{drag=true;cv.setPointerCapture(e.pointerId);suit(true,'whoa
 cv.onpointerup=cv.onpointercancel=()=>{drag=false;goal=x;hop()};
 cv.onkeydown=e=>{if(e.key=='Enter'||e.key==' '){e.preventDefault();hop()}};
 document.addEventListener('play',()=>suit(true,'locked in'),true);
-const MOOD={compare:[true,'drag that line','idle'],about:[false,'that’s me!','wave'],game:[true,'run it!','idle'],work:[true,'mask on. watch this','crouch'],packages:[false,'Pro is the sweet spot','crossed'],process:[true,'here’s the mission','idle'],contact:[false,'say hi!','wave']};
+const MOOD={live:[false,'thanks for watching!','wave'],compare:[true,'drag that line','idle'],about:[false,'that’s me!','wave'],game:[true,'run it!','idle'],work:[true,'mask on. watch this','crouch'],packages:[false,'Pro is the sweet spot','crossed'],process:[true,'here’s the mission','idle'],contact:[false,'say hi!','wave']};
 const seen=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){const [on,line,p]=MOOD[e.target.id];mood=p;suit(on,line)}}),{rootMargin:'-45% 0px'});
 all('section').forEach(c=>seen.observe(c));
 /* signature move: run under the playhead, leap, slice the clip */
@@ -505,22 +518,37 @@ if(CF_TOKEN){const a=document.createElement('script');a.defer=true;a.src='https:
 <script>
 /* Before and after: videos/before-after/before.mp4 and after.mp4 */
 (async()=>{const a=$('#after'),b=$('#before'),A='videos/before-after/after.mp4',B='videos/before-after/before.mp4';
-if(await exists(A)&&await exists(B)){a.src=A+'#t=0.1';b.src=B+'#t=0.1';$('#compare').hidden=false;
+if(await exists(A)&&await exists(B)){a.src=A+'#t=0.1';b.src=B+'#t=0.1';if(await exists('thumbnails/before-after.jpg'))a.poster='thumbnails/before-after.jpg';$('#compare').hidden=false;
 a.onloadedmetadata=()=>{const r=a.videoWidth/a.videoHeight;$('#ba').style.aspectRatio=r;$('#ba').style.maxWidth=`min(100%,${70*r}vh)`};
 $('#cut').oninput=e=>$('#ba').style.setProperty('--p',e.target.value+'%');
-$('#bplay').onclick=()=>{warm(a);warm(b);if(a.paused){b.currentTime=a.currentTime;a.play();b.play()}else{a.pause();b.pause()}};
+$('#bplay').onclick=()=>{if(a.paused){b.currentTime=a.currentTime;a.play();b.play()}else{a.pause();b.pause()}};
 a.ontimeupdate=()=>{if(Math.abs(a.currentTime-b.currentTime)>.15)b.currentTime=a.currentTime};
-a.onplay=()=>$('#bplay').textContent='Pause';a.onpause=()=>{b.pause();$('#bplay').textContent='Play both'};
+a.onplay=()=>$('#bplay').textContent='Pause';a.onpause=()=>{b.pause();warm(a);warm(b);$('#bplay').textContent='Play both'};
 new IntersectionObserver(es=>{if(!es[0].isIntersecting)a.pause()},{threshold:.3}).observe($('#ba'))}
 /* your intro video: videos/about/about.mp4 */
-const v=$('#intro'),I='videos/about/about.mp4';if(await exists(I)){v.src=I+'#t=0.5';v.parentElement.hidden=false;makePlayer(v);v.onloadedmetadata=()=>v.parentElement.style.aspectRatio=v.videoWidth/v.videoHeight;new IntersectionObserver(es=>{if(!es[0].isIntersecting)v.pause()},{threshold:.4}).observe(v);}})();
+const v=$('#intro'),I='videos/about/about.mp4';if(await exists(I)){if(await exists('thumbnails/about.jpg'))v.poster='thumbnails/about.jpg';v.src=I+'#t=0.5';v.parentElement.hidden=false;makePlayer(v);v.onloadedmetadata=()=>v.parentElement.style.aspectRatio=v.videoWidth/v.videoHeight;new IntersectionObserver(es=>{if(!es[0].isIntersecting)v.pause()},{threshold:.4}).observe(v);}})();
 /* pixel portrait, cut from your character */
 (()=>{const keep=mask;mask=false;draw('idle',false,0);$('#face').getContext('2d').drawImage(cv,8,0,16,16,0,0,16,16);mask=keep})();
 /* numbers count up when they scroll into view */
 all('[data-n]').forEach(function(el){new IntersectionObserver((es,o)=>{if(!es[0].isIntersecting||calm)return;o.disconnect();const n=+el.dataset.n;let t0;const step=t=>{t0??=t;const k=Math.min(1,(t-t0)/1200);el.textContent=Math.round(n*k)+(el.dataset.s||'');if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}).observe(el)});
 /* Real comments from your TikToks. Add or remove lines freely. */
 const COMMENTS=["Naa this vid deserves more credit am a start by reposting it, fantastic work damn", "damn the editing is so lit 🔥", "W edit fr 🔥", "Fire is hot, peak is cold, but your edit is pure gold.", "Sooo underrated on ma mama 🔥🔥", "daim 🔥 that is an edit that's on fire", "tuff as hell bro 😌✌🏾", "Damnnn this is amazing G 😢 you almost made a grown man cry", "probably the only 5 star edit in Ethiopian", "HOLY SOUND CHOISE 😭", "deserve everything", "you've earned it 🔥🙌🏿", "damnnn 🔥🔥🔥🔥🙌🙌", "ጌታ ና 😭🔥", "bruhh that edit fire fr 🔥", "noice 🔥", "we want more 🙏🙏🙏👏👏", "the edit 😳", "tobe honest those edit deserv more like i sware to GOD 🥰🥰🥰", "this deserves more like 🔥", "Bro, the quality and transition are next level 🔥👏", "My mimd can't process this", "the best editor ever yemr man berchi 🔥", "ስጠብቃቹ ነበር"].sort(()=>Math.random()-.5);
-if(COMMENTS.length&&!calm){let k=0;setInterval(()=>{if(document.hidden)return;const c=document.createElement('p');c.className='pop';c.textContent=COMMENTS[k++%COMMENTS.length];c.style.cssText=`left:${3+Math.random()*75}%;top:${12+Math.random()*70}%`;document.body.append(c);setTimeout(()=>c.remove(),5000)},1800)}
+/* floating comments, hearts, shares and stickers at the end of the page */
+(()=>{const stage=$('#stage'),R=(a,b)=>a+Math.random()*(b-a),STICK=['🔥','💜','🎬','✂️','🙌🏿','😭','⚡','💯','🤯','✨','🎞️','👏🏿'];let k=0,on=false;
+function float(el,x,dist,ms,sway){el.style.left=x+'%';stage.append(el);
+if(calm){el.style.bottom=R(10,60)+'%';setTimeout(()=>el.remove(),4000);return}
+el.animate([{transform:'translate(0,0) scale(.6)',opacity:0},{opacity:1,offset:.12},{transform:`translate(${sway}px,${-dist*.6}px) scale(1)`,opacity:1,offset:.6},{transform:`translate(${-sway}px,${-dist}px) scale(.9)`,opacity:0}],{duration:ms,easing:'ease-out'}).onfinish=()=>el.remove()}
+const mk=(cls,txt)=>{const e=document.createElement('span');e.className=cls;e.textContent=txt;return e};
+const comment=()=>float(mk('c',COMMENTS[k++%COMMENTS.length]),R(0,52),R(260,340),R(4200,5600),R(-14,14));
+const heart=()=>float(mk('h','♥'),R(74,95),R(230,370),R(2600,3800),R(-30,30));
+const share=()=>float(mk('s','↗'),R(70,92),R(260,360),R(3000,4000),R(-20,20));
+const sticker=()=>float(mk('e',STICK[Math.random()*STICK.length|0]),R(56,92),R(240,360),R(3000,4400),R(-26,26));
+$('#likeBtn').onclick=()=>{for(let i=0;i<12;i++)setTimeout(heart,i*60)};
+$('#shareBtn').onclick=()=>{const d={title:document.title,url:location.href};if(navigator.share)navigator.share(d).catch(()=>{});else navigator.clipboard?.writeText(d.url).then(()=>$('#shareBtn').textContent='Link copied')};
+new IntersectionObserver(es=>on=es[0].isIntersecting).observe(stage);
+if(calm){for(let i=0;i<3;i++)comment();return}
+setInterval(()=>{if(on&&!document.hidden)comment()},1100);setInterval(()=>{if(on&&!document.hidden)heart()},260);
+setInterval(()=>{if(on&&!document.hidden)sticker()},900);setInterval(()=>{if(on&&!document.hidden)share()},2600)})();
 </script>
 </body>
 </html>
